@@ -40,17 +40,19 @@ struct MeterView: View {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .stroke(Color.white.opacity(0.14), lineWidth: 1)
 
-            VStack(spacing: 11) {
+            VStack(spacing: 9) {
                 header
                 codexHeader
                 quotaSection
                 todaySection
                 ollamaHeader
                 ollamaSection
+                devinHeader
+                devinSection
                 sourceSection
                 actionRow
             }
-            .padding(16)
+            .padding(14)
         }
         .frame(width: width)
         .fixedSize(horizontal: false, vertical: true)
@@ -206,7 +208,7 @@ struct MeterView: View {
                 }
             }
         }
-        .padding(14)
+        .padding(12)
         .background(MeterSurface())
         .help(store.snapshot.tokenOrigin == .official
               ? "官方接口返回账号 Token 活动；日期桶时区由 Codex 服务决定"
@@ -246,6 +248,69 @@ struct MeterView: View {
                 )
             }
         } else if let note = store.snapshot.ollama?.note {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.system(size: 11))
+                Text(note)
+                    .font(.system(size: 10))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(.secondary)
+            .padding(12)
+            .background(MeterSurface())
+        }
+    }
+
+    private var devinHeader: some View {
+        HStack(spacing: 7) {
+            Circle()
+                .fill(Color.indigo.gradient)
+                .frame(width: 7, height: 7)
+            Text("DEVIN")
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .foregroundStyle(.secondary)
+            if let plan = store.snapshot.devin?.plan, !plan.isEmpty {
+                Text(plan.uppercased())
+                    .font(.system(size: 8, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.indigo)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Color.indigo.opacity(0.12), in: Capsule())
+            }
+            Spacer()
+            SourcePill(label: "额度", origin: store.snapshot.devin?.origin ?? .unavailable)
+        }
+        .padding(.horizontal, 2)
+    }
+
+    @ViewBuilder
+    private var devinSection: some View {
+        if let devin = store.snapshot.devin, devin.hasWindows {
+            VStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    if let session = devin.session {
+                        QuotaWindowCard(window: session)
+                    }
+                    if let weekly = devin.weekly {
+                        QuotaWindowCard(window: weekly)
+                    }
+                }
+                if let extraBalance = devin.extraBalance {
+                    HStack {
+                        Label("额外额度余额", systemImage: "dollarsign.circle")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(extraBalance)
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(MeterSurface())
+                }
+            }
+        } else if let note = store.snapshot.devin?.note {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle")
                     .font(.system(size: 11))
@@ -339,7 +404,7 @@ private struct QuotaWindowCard: View {
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(13)
+        .padding(11)
         .background(MeterSurface())
     }
 }
@@ -404,6 +469,7 @@ private struct SourcePill: View {
         case .officialCache: return .orange
         case .localLogs: return .orange
         case .ollamaOfficial: return .mint
+        case .devinCLI: return .mint
         case .unavailable: return .secondary
         }
     }
@@ -414,6 +480,7 @@ private struct SourcePill: View {
         case .officialCache: return "官方缓存"
         case .localLogs: return "本机估算"
         case .ollamaOfficial: return "官方"
+        case .devinCLI: return "CLI"
         case .unavailable: return "暂无"
         }
     }

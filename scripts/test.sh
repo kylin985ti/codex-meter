@@ -10,6 +10,7 @@ xcrun swiftc \
   "$ROOT/Sources/Models.swift" \
   "$ROOT/Sources/AppServerClient.swift" \
   "$ROOT/Sources/LocalTokenScanner.swift" \
+  "$ROOT/Sources/DevinClient.swift" \
   "$ROOT/Tests/LocalScannerTests.swift" \
   -o "$TEST_DIR/LocalScannerTests"
 

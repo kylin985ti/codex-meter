@@ -208,7 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let codexWindow = snapshot.rateLimits?.primary ?? snapshot.rateLimits?.secondary
         let codexRemaining = MeterFormat.percent(codexWindow?.remainingPercent)
 
-        // 状态栏空间有限：C = Codex，O = Ollama Cloud，各取当前最紧的窗口（5 小时）。
+        // 状态栏空间有限：C = Codex，O = Ollama Cloud，D = Devin，各取当前最紧的窗口。
         var segments = ["C " + codexRemaining]
         if let ollama = snapshot.ollama {
             if ollama.hasWindows {
@@ -216,6 +216,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 segments.append("O " + MeterFormat.percent(shortWindow?.remainingPercent))
             } else {
                 segments.append("O --")
+            }
+        }
+        if let devin = snapshot.devin {
+            if devin.hasWindows {
+                let window = devin.session ?? devin.weekly
+                segments.append("D " + MeterFormat.percent(window?.remainingPercent))
+            } else {
+                segments.append("D --")
             }
         }
         setStatusTitle(" " + segments.joined(separator: " · "))
@@ -238,6 +246,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         } else if let note = snapshot.ollama?.note {
             tooltip += "\nOllama：\(note)"
+        }
+
+        if let devin = snapshot.devin, devin.hasWindows {
+            let window = devin.session ?? devin.weekly
+            var line = "Devin 剩余：\(MeterFormat.percent(window?.remainingPercent))"
+            if let reset = window?.resetsAt {
+                line += "（\(MeterFormat.resetText(reset))）"
+            }
+            if let extra = devin.extraBalance {
+                line += " · 额外余额 \(extra)"
+            }
+            tooltip += "\n" + line
+        } else if let note = snapshot.devin?.note {
+            tooltip += "\nDevin：\(note)"
         }
         statusItem?.button?.toolTip = tooltip
     }

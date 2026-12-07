@@ -90,6 +90,29 @@ struct LocalScannerTests {
         try require(unavailableSelection.origin == .unavailable, "missing official quota must stay unavailable")
 
         print("LocalScannerTests passed: total=\(result.today.totalTokens), remaining=\(Int(result.rateLimits!.primary!.remainingPercent))%")
+
+        let devinNow = Date(timeIntervalSince1970: 1_700_000_000)
+        let devinSample = DevinClient.stripANSI("""
+        \u{001B}[36mMax · 99% remaining (resets in 6d 5h)\u{001B}[0m
+        Usage
+        Daily   ■■■■■■■■  12% used · resets in 4h 30m
+        Weekly  ■■■■■■■■■■■■■■■■■■■■  1% used · resets in 6d 5h
+        Extra usage balance: $12.50
+        """)
+        let devinParsed = DevinClient.parse(output: devinSample, now: devinNow)
+        try require(devinParsed.plan == "Max", "expected Devin Max plan, got \(String(describing: devinParsed.plan))")
+        try require(devinParsed.session?.remainingPercent == 88, "expected 88% daily remaining")
+        try require(devinParsed.weekly?.remainingPercent == 99, "expected 99% weekly remaining")
+        try require(devinParsed.extraBalance == "$12.50", "expected $12.50 extra balance")
+        try require(
+            devinParsed.weekly?.resetsAt == devinNow.addingTimeInterval(6 * 86_400 + 5 * 3_600),
+            "expected weekly reset 6d 5h from now"
+        )
+
+        let devinFallback = DevinClient.parse(output: "Pro · 80% remaining (resets in 2d 3h)", now: devinNow)
+        try require(devinFallback.plan == "Pro", "expected Pro plan fallback")
+        try require(devinFallback.weekly?.remainingPercent == 80, "expected 80% fallback remaining")
+        print("DevinParserTests passed")
     }
 
     private static func breakdown(input: Int64, cached: Int64, output: Int64) -> [String: Any] {

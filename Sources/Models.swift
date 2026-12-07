@@ -79,6 +79,7 @@ enum UsageOrigin: String {
     case officialCache = "官方上次成功数据"
     case localLogs = "本机日志估算"
     case ollamaOfficial = "Ollama 官方接口"
+    case devinCLI = "Devin CLI /usage"
     case unavailable = "暂无数据"
 }
 
@@ -124,6 +125,19 @@ struct OllamaSnapshot: Equatable {
     )
 }
 
+struct DevinSnapshot: Equatable {
+    let plan: String?
+    let session: RateLimitWindow?
+    let weekly: RateLimitWindow?
+    let extraBalance: String?
+    let origin: UsageOrigin
+    let note: String?
+
+    var hasWindows: Bool {
+        session != nil || weekly != nil
+    }
+}
+
 struct UsageSnapshot: Equatable {
     var rateLimits: RateLimitSnapshot?
     var todayTokens: Int64?
@@ -132,6 +146,7 @@ struct UsageSnapshot: Equatable {
     var rateOrigin: UsageOrigin
     var tokenOrigin: UsageOrigin
     var ollama: OllamaSnapshot?
+    var devin: DevinSnapshot?
     var updatedAt: Date
     var note: String?
 
@@ -143,6 +158,7 @@ struct UsageSnapshot: Equatable {
         rateOrigin: .unavailable,
         tokenOrigin: .unavailable,
         ollama: nil,
+        devin: nil,
         updatedAt: Date(),
         note: nil
     )

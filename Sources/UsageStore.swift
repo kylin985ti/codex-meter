@@ -7,6 +7,7 @@ final class UsageService: @unchecked Sendable {
     private let appServer: AppServerClient
     private let localScanner: LocalTokenScanner
     private let ollamaClient: OllamaClient
+    private let devinClient: DevinClient
     private let fileManager: FileManager
     private var cachedOfficialRateLimits: RateLimitSnapshot?
 
@@ -14,21 +15,29 @@ final class UsageService: @unchecked Sendable {
         appServer: AppServerClient = AppServerClient(),
         localScanner: LocalTokenScanner = LocalTokenScanner(),
         ollamaClient: OllamaClient = OllamaClient(),
+        devinClient: DevinClient = DevinClient(),
         fileManager: FileManager = .default
     ) {
         self.appServer = appServer
         self.localScanner = localScanner
         self.ollamaClient = ollamaClient
+        self.devinClient = devinClient
         self.fileManager = fileManager
     }
 
     func fetch() -> UsageSnapshot {
-        // Ollama 走公网 HTTPS，与 Codex App Server 的本地握手互不相干，
-        // 因此并行拉取，总耗时取决于较慢的一边而不是两者之和。
-        let ollamaBox = OllamaResultBox()
+        // Ollama 走公网 HTTPS，Devin 走本地 PTY /usage，与 Codex App Server 互不相干，
+        // 因此并行拉取，总耗时取决于较慢的一边而不是三者之和。
+        let ollamaBox = ResultBox<OllamaFetchResult>()
         let ollamaClient = self.ollamaClient
         DispatchQueue.global(qos: .utility).async {
             ollamaBox.store(ollamaClient.fetch())
+        }
+
+        let devinBox = ResultBox<DevinFetchResult>()
+        let devinClient = self.devinClient
+        DispatchQueue.global(qos: .utility).async {
+            devinBox.store(devinClient.fetch())
         }
 
         let official = appServer.fetch()
@@ -83,7 +92,7 @@ final class UsageService: @unchecked Sendable {
             notes.append("官方额度快照已过重置时间，等待刷新")
         }
 
-        let ollamaResult = ollamaBox.wait()
+        let ollamaResult = ollamaBox.wait(timeout: 20)
         let ollama: OllamaSnapshot
         if let result = ollamaResult, result.session != nil || result.weekly != nil {
             ollama = OllamaSnapshot(
@@ -108,6 +117,29 @@ final class UsageService: @unchecked Sendable {
             )
         }
 
+        let devinResult = devinBox.wait(timeout: 20)
+        let devin: DevinSnapshot
+        if let result = devinResult, result.session != nil || result.weekly != nil {
+            devin = DevinSnapshot(
+                plan: result.plan,
+                session: result.session,
+                weekly: result.weekly,
+                extraBalance: result.extraBalance,
+                origin: .devinCLI,
+                note: nil
+            )
+        } else {
+            let diagnostic = devinResult?.diagnostic ?? "Devin 数据未就绪"
+            devin = DevinSnapshot(
+                plan: devinResult?.plan,
+                session: nil,
+                weekly: nil,
+                extraBalance: devinResult?.extraBalance,
+                origin: .unavailable,
+                note: diagnostic
+            )
+        }
+
         return UsageSnapshot(
             rateLimits: rateLimits,
             todayTokens: todayTokens,
@@ -116,6 +148,7 @@ final class UsageService: @unchecked Sendable {
             rateOrigin: rateOrigin,
             tokenOrigin: tokenOrigin,
             ollama: ollama,
+            devin: devin,
             updatedAt: Date(),
             note: notes.isEmpty ? nil : notes.joined(separator: "；")
         )
@@ -129,22 +162,21 @@ final class UsageService: @unchecked Sendable {
     }
 }
 
-// 在 fetch() 内跨线程交接 Ollama 结果：主线程继续等 Codex，后台线程填充这里。
-private final class OllamaResultBox: @unchecked Sendable {
+// 在 fetch() 内跨线程交接异步拉取结果：主线程继续等 Codex，后台线程填充这里。
+private final class ResultBox<T>: @unchecked Sendable {
     private let semaphore = DispatchSemaphore(value: 0)
     private let lock = NSLock()
-    private var result: OllamaFetchResult?
+    private var result: T?
 
-    func store(_ value: OllamaFetchResult) {
+    func store(_ value: T) {
         lock.lock()
         result = value
         lock.unlock()
         semaphore.signal()
     }
 
-    func wait() -> OllamaFetchResult? {
-        // OllamaClient 自身已有 12 秒请求超时，这里留出余量即可，不会长期阻塞刷新。
-        _ = semaphore.wait(timeout: .now() + 20)
+    func wait(timeout: TimeInterval) -> T? {
+        _ = semaphore.wait(timeout: .now() + timeout)
         lock.lock()
         defer { lock.unlock() }
         return result
